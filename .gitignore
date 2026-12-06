@@ -19,3 +19,7 @@ ENV/
 
 #logs
 app/log/
+
+# Monitoring runtime files
+app/monitoring/*.txt
+app/monitoring/*.log*

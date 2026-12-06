@@ -1,3 +1,4 @@
+# monitoring/check_komway.py
 
 import os
 import requests
@@ -20,6 +21,7 @@ load_dotenv(APP_DIR / ".env")
 
 API_URL = "https://kom-way.cyclingdatahub.com/api/v1/full-weather"
 STATE_FILE = BASE_DIR / "api_status.txt"
+FAILURE_FILE = BASE_DIR / "api_failures.txt"
 
 DOCS_URL = "https://kom-way.cyclingdatahub.com/docs#"
 STATUS_URL = "https://kom-way.cyclingdatahub.com/status?key=juraj"
@@ -113,7 +115,7 @@ def main():
         "%Y-%m-%d %H:%M:%S %Z"
     )
 
-    # Assume UP on first run
+    # Previous notified state
     previous_state = (
         STATE_FILE.read_text(encoding="utf-8").strip()
         if STATE_FILE.exists()
@@ -121,12 +123,32 @@ def main():
     )
 
     is_up, details = check_api()
+
+    # Consecutive failure counter
+    failure_count = (
+        int(FAILURE_FILE.read_text(encoding="utf-8").strip())
+        if FAILURE_FILE.exists()
+        else 0
+    )
+
+    if is_up:
+        failure_count = 0
+    else:
+        failure_count += 1
+
+    FAILURE_FILE.write_text(str(failure_count), encoding="utf-8")
+
     current_state = "UP" if is_up else "DOWN"
 
     print(
         f"[{timestamp}] Kom-Way API: "
         f"{current_state} - {details}"
     )
+
+    # Require two consecutive failures before sending DOWN alert
+    if not is_up and failure_count < 2:
+        print(f"[{timestamp}] First failed check. Waiting for confirmation.")
+        return
 
     # No state change - no notification
     if current_state == previous_state:
@@ -173,7 +195,6 @@ def main():
         print(
             f"[{timestamp}] Failed to send notification: {exc}"
         )
-
 
 if __name__ == "__main__":
     main()
